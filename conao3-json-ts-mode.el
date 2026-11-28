@@ -33,6 +33,41 @@
   '(conao3-json . ("https://github.com/conao3/tree-sitter-conao3-json"))
   "`treesit-language-source-alist' value.")
 
+(defvar conao3-json-ts-mode--array-indexes nil
+  "Hash table from the start of an array element to its index.
+It is bound while an imenu index is created.")
+
+(defun conao3-json-ts-mode--array-index (node)
+  "Return the index of NODE in its parent array."
+  (let ((start (treesit-node-start node)))
+    (unless (gethash start conao3-json-ts-mode--array-indexes)
+      (seq-do-indexed
+       (lambda (child index)
+         (puthash (treesit-node-start child) index conao3-json-ts-mode--array-indexes))
+       (treesit-node-children (treesit-node-parent node) t)))
+    (gethash start conao3-json-ts-mode--array-indexes)))
+
+(defun conao3-json-ts-mode--imenu-name (node)
+  "Return the imenu name of NODE, or nil if NODE has no name."
+  (let ((parent (treesit-node-parent node)))
+    (pcase (treesit-node-type parent)
+      ("source_file" "$")
+      ("array" (format "%s[%d]"
+                       (or (conao3-json-ts-mode--imenu-name parent) "")
+                       (conao3-json-ts-mode--array-index node)))
+      ("object"
+       (let* ((colon (treesit-node-prev-sibling node))
+              (key (and (equal (treesit-node-type colon) ":")
+                        (treesit-node-prev-sibling colon))))
+         (when (equal (treesit-node-type key) "string")
+           (let ((text (treesit-node-text key t)))
+             (if (equal text "\"\"") text (substring text 1 -1)))))))))
+
+(defun conao3-json-ts-mode--imenu-create-index ()
+  "Return the imenu index of the current buffer."
+  (let ((conao3-json-ts-mode--array-indexes (make-hash-table)))
+    (treesit-simple-imenu)))
+
 ;;;###autoload
 (define-derived-mode conao3-json-ts-mode prog-mode "[Conao3]JSON"
   :group 'conao3-json-ts-mode
@@ -61,10 +96,12 @@
                  ((parent-is "array") parent-bol 2))))
 
   (setq-local treesit-simple-imenu-settings
-              '(("Object" "\\`object\\'" nil nil)
-                ("Array" "\\`array\\'" nil nil)))
+              '(("Object" "\\`object\\'" nil conao3-json-ts-mode--imenu-name)
+                ("Array" "\\`array\\'" nil conao3-json-ts-mode--imenu-name)))
 
-  (treesit-major-mode-setup))
+  (treesit-major-mode-setup)
+
+  (setq-local imenu-create-index-function #'conao3-json-ts-mode--imenu-create-index))
 
 ;;;###autoload
 (define-minor-mode conao3-json-ts-mode-mode

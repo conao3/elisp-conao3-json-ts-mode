@@ -64,7 +64,7 @@ The tree-sitter grammar will be installed automatically on first use if it is no
 
 - Syntax highlighting for strings, numbers, booleans, and null values
 - Automatic indentation with 2-space offset
-- Imenu support for navigating objects and arrays
+- Imenu support for navigating objects and arrays by key (=owner=), by array index (=items[0]=), and =$= for the root value
 
 * Contributing
 
