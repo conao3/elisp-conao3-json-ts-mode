@@ -39,6 +39,10 @@ Clone this repository and add it to your =load-path=:
 
 To open a JSON file with this mode, run =M-x conao3-json-ts-mode=.
 
+[[file:images/json-mode.png]]
+
+The screenshot shows sample data with the =modus-operandi= theme.
+
 To automatically use this mode for all JSON files, enable the global minor mode:
 
 #+begin_src emacs-lisp
