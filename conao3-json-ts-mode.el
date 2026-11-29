@@ -102,7 +102,11 @@ Git and a C compiler must be available on the variable `exec-path'."
               (error "Could not compile the grammar; check *Warnings*"))
             (make-directory destination t)
             (dolist (library libraries)
-              (copy-file library (file-name-as-directory destination) t))))
+              (let ((target (expand-file-name (file-name-nondirectory library) destination)))
+                (when (file-exists-p target)
+                  (rename-file target (concat target ".old") t))
+                (copy-file library target)
+                (ignore-errors (delete-file (concat target ".old")))))))
       (delete-directory work t))))
 
 ;;;###autoload

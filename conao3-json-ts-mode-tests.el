@@ -84,6 +84,34 @@ Return a list which tells if the library has the text of each commit."
   '((:equal (conao3-json-ts-mode-tests--install-old-revision)
             '(t nil))))
 
+(defun conao3-json-ts-mode-tests--reinstall-inodes-differ-p ()
+  "Return non-nil if installing the grammar again makes a new library file."
+  (let* ((root (file-name-as-directory (make-temp-file "conao3-json-ts-mode-tests-" t)))
+         (library (expand-file-name
+                   (concat "tree-sitter/libtree-sitter-conao3-json"
+                           (car dynamic-library-suffixes))
+                   root))
+         (inode (lambda () (file-attribute-inode-number (file-attributes library)))))
+    (unwind-protect
+        (let ((user-emacs-directory root)
+              (repo (expand-file-name "repo" root))
+              (warning-suppress-log-types '((treesit))))
+          (make-directory repo)
+          (conao3-json-ts-mode-tests--git repo "init" "--quiet")
+          (let* ((conao3-json-ts-mode-grammar-revision
+                  (conao3-json-ts-mode-tests--commit-grammar repo "grammar"))
+                 (conao3-json-ts-mode-language-source
+                  (list 'conao3-json (concat "file://" repo))))
+            (conao3-json-ts-mode-install-grammar)
+            (let ((before (funcall inode)))
+              (conao3-json-ts-mode-install-grammar)
+              (and before (not (equal before (funcall inode)))))))
+      (delete-directory root t))))
+
+(cort-deftest conao3-json-ts-mode/install-grammar-again
+  '((:equal (conao3-json-ts-mode-tests--reinstall-inodes-differ-p)
+            t)))
+
 (defun conao3-json-ts-mode-tests--install-error (url)
   "Return the error message of installing the grammar from URL."
   (let ((conao3-json-ts-mode-language-source (list 'conao3-json url)))
