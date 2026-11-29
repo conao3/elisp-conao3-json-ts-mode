@@ -23,10 +23,10 @@ jobs:
           git clone --depth 1 https://github.com/conao3/keg.el "$HOME/.keg"
           echo "$HOME/.keg/bin" >> "$GITHUB_PATH"
 
-      - name: Run tests
+      - name: Run checks
         if: matrix.allow_failure != true
-        run: 'make test'
+        run: 'make check'
 
-      - name: Run tests (allow failure)
+      - name: Run checks (allow failure)
         if: matrix.allow_failure == true
-        run: 'make test || true'
+        run: 'make check || true'
