@@ -33,6 +33,10 @@
   '(conao3-json . ("https://github.com/conao3/tree-sitter-conao3-json"))
   "`treesit-language-source-alist' value.")
 
+(defvar conao3-json-ts-mode-grammar-revision
+  "c3160da5d4a3b772eb8753ecb6beb730556b5b96"
+  "Commit of the grammar to install.")
+
 (defvar conao3-json-ts-mode--array-indexes nil
   "Hash table from the start of an array element to its index.
 It is bound while an imenu index is created.")
@@ -69,11 +73,43 @@ It is bound while an imenu index is created.")
     (treesit-simple-imenu)))
 
 ;;;###autoload
+(defun conao3-json-ts-mode-install-grammar ()
+  "Install the pinned tree-sitter grammar.
+The library is put in the tree-sitter directory under `user-emacs-directory'.
+Git and a C compiler must be available on the variable `exec-path'."
+  (interactive)
+  (let* ((work (file-name-as-directory (make-temp-file "conao3-json-ts-mode-" t)))
+         (repo (expand-file-name "repo" work))
+         (output (expand-file-name "output/" work))
+         (destination (locate-user-emacs-file "tree-sitter"))
+         (url (cadr conao3-json-ts-mode-language-source)))
+    (unwind-protect
+        (with-temp-buffer
+          (dolist (args `(("init" "--quiet" ,repo)
+                          ("-C" ,repo "fetch" "--quiet" "--depth" "1"
+                           ,url ,conao3-json-ts-mode-grammar-revision)
+                          ("-C" ,repo "checkout" "--quiet" "--detach" "FETCH_HEAD")))
+            (unless (eq 0 (apply #'process-file "git" nil t nil args))
+              (error "Could not fetch the grammar: %s" (buffer-string))))
+          (make-directory output)
+          (let ((treesit-language-source-alist `((conao3-json ,repo)))
+                (user-emacs-directory output))
+            (treesit-install-language-grammar 'conao3-json))
+          (let ((libraries (and (file-directory-p (expand-file-name "tree-sitter" output))
+                                (directory-files (expand-file-name "tree-sitter" output) t
+                                                 "\\`libtree-sitter-conao3-json\\."))))
+            (unless libraries
+              (error "Could not compile the grammar; check *Warnings*"))
+            (make-directory destination t)
+            (dolist (library libraries)
+              (copy-file library (file-name-as-directory destination) t))))
+      (delete-directory work t))))
+
+;;;###autoload
 (define-derived-mode conao3-json-ts-mode prog-mode "[Conao3]JSON"
   :group 'conao3-json-ts-mode
   (unless (treesit-language-available-p 'conao3-json)
-    (let ((treesit-language-source-alist (list conao3-json-ts-mode-language-source)))
-      (treesit-install-language-grammar 'conao3-json)))
+    (conao3-json-ts-mode-install-grammar))
 
   (setq-local treesit-primary-parser (treesit-parser-create 'conao3-json))
 

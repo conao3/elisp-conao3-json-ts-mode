@@ -3,7 +3,7 @@
 ;; Copyright (C) 2024  Naoya Yamashita
 
 ;; Author: Naoya Yamashita <conao3@gmail.com>
-;; URL: https://github.com/conao3/eglot-lsp-settings.el
+;; URL: https://github.com/conao3/elisp-conao3-json-ts-mode
 
 ;; This program is free software: you can redistribute it and/or modify
 ;; it under the terms of the GNU General Public License as published by
@@ -26,7 +26,74 @@
 ;;; Code:
 
 (require 'cort)
+(require 'warnings)
 (require 'conao3-json-ts-mode)
+
+(setq user-emacs-directory
+      (expand-file-name (format ".keg/grammar/%s/" conao3-json-ts-mode-grammar-revision)
+                        (file-name-directory (or load-file-name buffer-file-name))))
+
+(defun conao3-json-ts-mode-tests--git (dir &rest args)
+  "Run git with ARGS in DIR and return its trimmed output."
+  (with-temp-buffer
+    (unless (eq 0 (apply #'process-file "git" nil t nil "-C" dir
+                         "-c" "user.name=test" "-c" "user.email=test@example.com"
+                         "-c" "commit.gpgsign=false" args))
+      (error "Command git %s failed: %s" args (buffer-string)))
+    (string-trim (buffer-string))))
+
+(defun conao3-json-ts-mode-tests--commit-grammar (dir text)
+  "Commit a grammar which contains TEXT to the repository DIR.
+Return the commit."
+  (make-directory (expand-file-name "src" dir) t)
+  (with-temp-file (expand-file-name "src/parser.c" dir)
+    (insert (format "const char *grammar_text(void) { return \"%s\"; }\n" text)))
+  (conao3-json-ts-mode-tests--git dir "add" "src/parser.c")
+  (conao3-json-ts-mode-tests--git dir "commit" "--quiet" "-m" text)
+  (conao3-json-ts-mode-tests--git dir "rev-parse" "HEAD"))
+
+(defun conao3-json-ts-mode-tests--install-old-revision ()
+  "Install the older of two grammar commits.
+Return a list which tells if the library has the text of each commit."
+  (let* ((root (file-name-as-directory (make-temp-file "conao3-json-ts-mode-tests-" t)))
+         (repo (expand-file-name "repo" root))
+         (user-emacs-directory (expand-file-name "emacs/" root))
+         (warning-suppress-log-types '((treesit))))
+    (unwind-protect
+        (progn
+          (make-directory repo)
+          (make-directory user-emacs-directory)
+          (conao3-json-ts-mode-tests--git repo "init" "--quiet")
+          (let* ((conao3-json-ts-mode-grammar-revision
+                  (conao3-json-ts-mode-tests--commit-grammar repo "older-grammar"))
+                 (conao3-json-ts-mode-language-source
+                  (list 'conao3-json (concat "file://" repo))))
+            (conao3-json-ts-mode-tests--commit-grammar repo "newer-grammar")
+            (conao3-json-ts-mode-install-grammar)
+            (with-temp-buffer
+              (insert-file-contents-literally
+               (car (directory-files (expand-file-name "tree-sitter" user-emacs-directory)
+                                     t "\\`libtree-sitter-conao3-json\\.")))
+              (mapcar (lambda (text)
+                        (goto-char (point-min))
+                        (and (search-forward text nil t) t))
+                      '("older-grammar" "newer-grammar")))))
+      (delete-directory root t))))
+
+(cort-deftest conao3-json-ts-mode/install-grammar-revision
+  '((:equal (conao3-json-ts-mode-tests--install-old-revision)
+            '(t nil))))
+
+(defun conao3-json-ts-mode-tests--install-error (url)
+  "Return the error message of installing the grammar from URL."
+  (let ((conao3-json-ts-mode-language-source (list 'conao3-json url)))
+    (condition-case err
+        (progn (conao3-json-ts-mode-install-grammar) nil)
+      (error (and (string-prefix-p "Could not fetch the grammar" (cadr err)) t)))))
+
+(cort-deftest conao3-json-ts-mode/install-grammar-failure
+  '((:equal (conao3-json-ts-mode-tests--install-error "file:///nonexistent")
+            t)))
 
 (defun conao3-json-ts-mode-tests--positions (index)
   "Return imenu INDEX with its markers replaced by buffer positions."
@@ -94,6 +161,4 @@
           '("" "{" "[" "{\"a\"" "{\"a\":" "{\"a\": {" "{\"a\": [1, {}" "[[" "{{}}"
             "{: {}}" "{\"a\" {}}" "{\"a\": 1 {}}" "[{}, , []")))
 
-;; (provide 'conao3-json-ts-mode)
-
-;;; conao3-json-ts-mode.el ends here
+;;; conao3-json-ts-mode-tests.el ends here

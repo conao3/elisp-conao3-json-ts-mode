@@ -58,7 +58,7 @@ To automatically use this mode for all JSON files, enable the global minor mode:
 (conao3-json-ts-mode-mode 1)
 #+end_src
 
-The tree-sitter grammar will be installed automatically on first use if it is not already available.
+The tree-sitter grammar will be installed automatically on first use if it is not already available. The version of the grammar is pinned by =conao3-json-ts-mode-grammar-revision=. To install the pinned version over another one, run =M-x conao3-json-ts-mode-install-grammar=.
 
 * Features
 
@@ -83,7 +83,7 @@ export PATH="$HOME/.keg/bin:$PATH"
 ** Running Tests
 
 #+begin_src shell
-make test
+make check
 #+end_src
 
 * License
