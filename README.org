@@ -1,5 +1,9 @@
 #+author: Naoya Yamashita
 
+#+begin_quote
+*Archived*: This repository is archived and no longer maintained. For JSON editing with tree-sitter in Emacs 29+, use the built-in =json-ts-mode=.
+#+end_quote
+
 #+html: <p align="center"><img src="docs/assets/banner.png" alt="conao3-json-ts-mode: A tree-sitter major mode for editing JSON files in Emacs 29" width="880"></p>
 
 #+html: <p align="center"><strong>A tree-sitter major mode for editing JSON files in Emacs 29</strong></p>
