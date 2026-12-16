@@ -25,6 +25,7 @@
 
 ;;; Code:
 
+(require 'cl-lib)
 (require 'cort)
 (require 'warnings)
 (require 'conao3-json-ts-mode)
@@ -188,5 +189,94 @@ Return a list which tells if the library has the text of each commit."
             `(:eq (progn (conao3-json-ts-mode-tests--imenu ,str) t) t))
           '("" "{" "[" "{\"a\"" "{\"a\":" "{\"a\": {" "{\"a\": [1, {}" "[[" "{{}}"
             "{: {}}" "{\"a\" {}}" "{\"a\": 1 {}}" "[{}, , []")))
+
+(defun conao3-json-ts-mode-tests--replace-failure ()
+  "Return the existing library content and staging files after a failed copy."
+  (let* ((dir (make-temp-file "conao3-json-ts-mode-tests-" t))
+         (target (expand-file-name "library.so" dir)))
+    (unwind-protect
+        (progn
+          (with-temp-file target (insert "installed library"))
+          (condition-case nil
+              (conao3-json-ts-mode--replace-library
+               (expand-file-name "missing-library.so" dir)
+               target)
+            (file-missing
+             (list (with-temp-buffer
+                     (insert-file-contents target)
+                     (buffer-string))
+                   (directory-files dir nil directory-files-no-dot-files-regexp)))))
+      (delete-directory dir t))))
+
+(cort-deftest conao3-json-ts-mode/install-preserves-library
+  '((:equal (conao3-json-ts-mode-tests--replace-failure)
+            '("installed library" ("library.so")))))
+
+(defun conao3-json-ts-mode-tests--error-from (command)
+  "Return the user error from COMMAND, if any."
+  (condition-case err
+      (progn (funcall command) nil)
+    (user-error (error-message-string err))))
+
+(cort-deftest conao3-json-ts-mode/unsupported-emacs
+  '((:equal (with-temp-buffer
+              (cl-letf (((symbol-function 'treesit-available-p) #'ignore))
+                (mapcar #'conao3-json-ts-mode-tests--error-from
+                        '(conao3-json-ts-mode conao3-json-ts-mode-install-grammar))))
+            '("This Emacs was built without tree-sitter support"
+              "This Emacs was built without tree-sitter support"))))
+
+(cort-deftest conao3-json-ts-mode/unloadable-grammar
+  '((:equal (with-temp-buffer
+              (cl-letf (((symbol-function 'treesit-language-available-p) #'ignore)
+                        ((symbol-function 'conao3-json-ts-mode-install-grammar) #'ignore))
+                (conao3-json-ts-mode-tests--error-from #'conao3-json-ts-mode)))
+            "The conao3-json grammar is not loadable; see *Warnings*")))
+
+(defun conao3-json-ts-mode-tests--indent-levels (offset)
+  "Return the line indentation with an optional buffer-local OFFSET."
+  (with-temp-buffer
+    (insert "{\n\"items\": [\n1,\n{\n\"nested\": null\n}\n]\n}\n")
+    (conao3-json-ts-mode)
+    ;; A setting from .dir-locals.el is applied after mode activation.
+    (when offset
+      (setq-local conao3-json-ts-mode-indent-offset offset))
+    (indent-region (point-min) (point-max))
+    (goto-char (point-min))
+    (let (columns)
+      (while (not (eobp))
+        (push (current-indentation) columns)
+        (forward-line 1))
+      (nreverse columns))))
+
+(cort-deftest conao3-json-ts-mode/indent-offset
+  '((:equal (conao3-json-ts-mode-tests--indent-levels nil)
+            '(0 2 4 4 6 4 2 0))
+    (:equal (conao3-json-ts-mode-tests--indent-levels 4)
+            '(0 4 8 8 12 8 4 0))
+    (:equal (conao3-json-ts-mode-tests--indent-levels 0)
+            '(0 0 0 0 0 0 0 0))))
+
+(defun conao3-json-ts-mode-tests--font-lock-faces (level)
+  "Return the faces of keys and values with font-lock LEVEL."
+  (with-temp-buffer
+    (insert "{\"key\": \"value\", \"\": [\"element\", true]}")
+    (let ((treesit-font-lock-level level))
+      (conao3-json-ts-mode)
+      (font-lock-ensure))
+    (goto-char (point-min))
+    (mapcar (lambda (text)
+              (search-forward text)
+              (get-text-property (match-beginning 0) 'face))
+            '("\"key\"" "\"value\"" "\"\"" "\"element\"" "true"))))
+
+(cort-deftest conao3-json-ts-mode/property-highlighting
+  '((:equal (conao3-json-ts-mode-tests--font-lock-faces 3)
+            '(font-lock-string-face font-lock-string-face font-lock-string-face
+              font-lock-string-face font-lock-constant-face))
+    (:equal (conao3-json-ts-mode-tests--font-lock-faces 4)
+            '(font-lock-property-name-face font-lock-string-face
+              font-lock-property-name-face font-lock-string-face
+              font-lock-constant-face))))
 
 ;;; conao3-json-ts-mode-tests.el ends here

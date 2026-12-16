@@ -62,13 +62,26 @@ To automatically use this mode for all JSON files, enable the global minor mode:
 (conao3-json-ts-mode-mode 1)
 #+end_src
 
-The tree-sitter grammar will be installed automatically on first use if it is not already available. The version of the grammar is pinned by =conao3-json-ts-mode-grammar-revision=. To install the pinned version over another one, run =M-x conao3-json-ts-mode-install-grammar=.
+The tree-sitter grammar will be installed automatically on first use if it is not already available. The version of the grammar is pinned by =conao3-json-ts-mode-grammar-revision=. To install the pinned version over another one, run =M-x conao3-json-ts-mode-install-grammar=. If Emacs already loaded the grammar, restart Emacs to use the replacement.
 
 * Features
 
 - Syntax highlighting for strings, numbers, booleans, and null values
-- Automatic indentation with 2-space offset
+- Optional distinct highlighting for object keys at =treesit-font-lock-level= 4; string values keep their usual face
+- Automatic indentation, two columns per level by default
 - Imenu support for navigating objects and arrays by key (=owner=), by array index (=items[0]=), and =$= for the root value
+
+Use =M-x customize-variable RET conao3-json-ts-mode-indent-offset RET= to change
+the default indentation width. For a project-specific width, add this to
+the project's =.dir-locals.el=:
+
+#+begin_src emacs-lisp
+((conao3-json-ts-mode . ((conao3-json-ts-mode-indent-offset . 4))))
+#+end_src
+
+To opt in to separate object key highlighting, set =treesit-font-lock-level=
+to 4 before opening the file. This Emacs setting also affects other
+tree-sitter modes.
 
 * Contributing
 

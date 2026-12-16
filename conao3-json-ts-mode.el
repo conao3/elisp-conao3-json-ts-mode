@@ -27,7 +27,18 @@
 
 ;;; Code:
 
+(require 'seq)
 (require 'treesit)
+
+(defgroup conao3-json-ts-mode-editing nil
+  "Editing JSON with tree-sitter."
+  :group 'languages)
+
+(defcustom conao3-json-ts-mode-indent-offset 2
+  "Number of columns used to indent each JSON nesting level."
+  :type 'natnum
+  :safe #'natnump
+  :group 'conao3-json-ts-mode-editing)
 
 (defvar conao3-json-ts-mode-language-source
   '(conao3-json . ("https://github.com/conao3/tree-sitter-conao3-json"))
@@ -72,12 +83,39 @@ It is bound while an imenu index is created.")
   (let ((conao3-json-ts-mode--array-indexes (make-hash-table)))
     (treesit-simple-imenu)))
 
+(defun conao3-json-ts-mode--replace-library (library target)
+  "Replace TARGET with a new copy of LIBRARY.
+Stage the copy in the destination directory so that a failed copy does
+not affect the installed file and the rename stays on one filesystem."
+  (let ((staged (make-temp-file
+                 (expand-file-name ".conao3-json-"
+                                   (file-name-directory target)))))
+    (unwind-protect
+        (progn
+          (copy-file library staged t)
+          (rename-file staged target t))
+      (when (file-exists-p staged)
+        (delete-file staged)))))
+
+(defun conao3-json-ts-mode--fontify-key (node override start end &rest _)
+  "Fontify NODE as an object key if its next sibling is a colon.
+OVERRIDE, START and END are supplied by tree-sitter font lock."
+  (let ((colon (treesit-node-next-sibling node)))
+    (when (and (equal (treesit-node-type colon) ":")
+               (not (treesit-node-check colon 'missing)))
+      (treesit-fontify-with-override
+       (treesit-node-start node) (treesit-node-end node)
+       'font-lock-property-name-face override start end))))
+
 ;;;###autoload
 (defun conao3-json-ts-mode-install-grammar ()
   "Install the pinned tree-sitter grammar.
 The library is put in the tree-sitter directory under `user-emacs-directory'.
-Git and a C compiler must be available on the variable `exec-path'."
+Git and a C compiler must be available on the variable `exec-path'.
+Restart Emacs to use the new library if the grammar was already loaded."
   (interactive)
+  (unless (treesit-available-p)
+    (user-error "This Emacs was built without tree-sitter support"))
   (let* ((work (file-name-as-directory (make-temp-file "conao3-json-ts-mode-" t)))
          (repo (expand-file-name "repo" work))
          (output (expand-file-name "output/" work))
@@ -102,18 +140,20 @@ Git and a C compiler must be available on the variable `exec-path'."
               (error "Could not compile the grammar; check *Warnings*"))
             (make-directory destination t)
             (dolist (library libraries)
-              (let ((target (expand-file-name (file-name-nondirectory library) destination)))
-                (when (file-exists-p target)
-                  (rename-file target (concat target ".old") t))
-                (copy-file library target)
-                (ignore-errors (delete-file (concat target ".old")))))))
+              (conao3-json-ts-mode--replace-library
+               library
+               (expand-file-name (file-name-nondirectory library) destination)))))
       (delete-directory work t))))
 
 ;;;###autoload
 (define-derived-mode conao3-json-ts-mode prog-mode "[Conao3]JSON"
-  :group 'conao3-json-ts-mode
+  :group 'conao3-json-ts-mode-editing
+  (unless (treesit-available-p)
+    (user-error "This Emacs was built without tree-sitter support"))
   (unless (treesit-language-available-p 'conao3-json)
-    (conao3-json-ts-mode-install-grammar))
+    (conao3-json-ts-mode-install-grammar)
+    (unless (treesit-language-available-p 'conao3-json)
+      (user-error "The conao3-json grammar is not loadable; see *Warnings*")))
 
   (setq-local treesit-primary-parser (treesit-parser-create 'conao3-json))
 
@@ -124,16 +164,19 @@ Git and a C compiler must be available on the variable `exec-path'."
                '(((string) @font-lock-string-face)
                  ((number) @font-lock-constant-face)
                  ((boolean) @font-lock-constant-face)
-                 ((null) @font-lock-constant-face))))
-
-  (setq-local treesit-font-lock-feature-list '((all)))
+                 ((null) @font-lock-constant-face))
+               :language 'conao3-json
+               :feature 'key
+               :override t
+               '((object (string) @conao3-json-ts-mode--fontify-key))))
+  (setq-local treesit-font-lock-feature-list '((all) nil nil (key)))
 
   (setq-local treesit-simple-indent-rules
               '((conao3-json
                  ((node-is "]") parent-bol 0)
                  ((node-is "}") parent-bol 0)
-                 ((parent-is "object") parent-bol 2)
-                 ((parent-is "array") parent-bol 2))))
+                 ((parent-is "object") parent-bol conao3-json-ts-mode-indent-offset)
+                 ((parent-is "array") parent-bol conao3-json-ts-mode-indent-offset))))
 
   (setq-local treesit-simple-imenu-settings
               '(("Object" "\\`object\\'" nil conao3-json-ts-mode--imenu-name)
@@ -146,7 +189,7 @@ Git and a C compiler must be available on the variable `exec-path'."
 ;;;###autoload
 (define-minor-mode conao3-json-ts-mode-mode
   "Toggle `conao3-json-ts-mode' enabled."
-  :group 'conao3-json-ts-mode
+  :group 'conao3-json-ts-mode-editing
   :global t
   (if conao3-json-ts-mode-mode
       (progn
