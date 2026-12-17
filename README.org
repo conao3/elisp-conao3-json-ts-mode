@@ -93,7 +93,7 @@ Install keg for running tests:
 
 #+begin_src shell
 cd ~/
-gh repo clone conao3/keg .keg
+gh repo clone conao3/keg.el "$HOME/.keg"
 export PATH="$HOME/.keg/bin:$PATH"
 #+end_src
 
